@@ -291,11 +291,18 @@ static float get_angle_from_curvature(const float curvature, const float curvatu
 
 bool steer_angle_cmd_checks_vm(int desired_angle, bool steer_control_enabled, const AngleSteeringLimits limits,
                                const AngleSteeringParams params) {
+  // Highway curves are rolled in the direction of the turn, add tolerance to compensate
+  static const float MAX_LATERAL_ACCEL = ISO_LATERAL_ACCEL + (EARTH_G * AVERAGE_ROAD_ROLL);  // ~3.6 m/s^2
+  return steer_angle_cmd_checks_vm_accel(desired_angle, steer_control_enabled, limits, params, MAX_LATERAL_ACCEL);
+}
+
+// Same check with the lateral accel limit as a parameter (jerk / rate checks unchanged). Only the NAP Pre-AP
+// roundabout cap (tesla_preap_ringcap.h) passes anything other than the ~3.6 m/s^2 above.
+bool steer_angle_cmd_checks_vm_accel(int desired_angle, bool steer_control_enabled, const AngleSteeringLimits limits,
+                                     const AngleSteeringParams params, const float max_lateral_accel) {
   // This check uses a simple vehicle model to allow for constant lateral acceleration and jerk limits across all speeds.
   // TODO: remove the inaccurate breakpoint angle limiting function above and always use this one
 
-  // Highway curves are rolled in the direction of the turn, add tolerance to compensate
-  static const float MAX_LATERAL_ACCEL = ISO_LATERAL_ACCEL + (EARTH_G * AVERAGE_ROAD_ROLL);  // ~3.6 m/s^2
   // Lower than ISO 11270 lateral jerk limit, which is 5.0 m/s^3
   static const float MAX_LATERAL_JERK = 3.0 + (EARTH_G * AVERAGE_ROAD_ROLL);  // ~3.6 m/s^3
 
@@ -321,7 +328,7 @@ bool steer_angle_cmd_checks_vm(int desired_angle, bool steer_control_enabled, co
     violation |= safety_max_limit_check(desired_angle, highest_desired_angle, lowest_desired_angle);
 
     // *** ISO lateral accel limit ***
-    const float max_curvature = MAX_LATERAL_ACCEL / (fudged_speed * fudged_speed);
+    const float max_curvature = max_lateral_accel / (fudged_speed * fudged_speed);
     const float max_angle = get_angle_from_curvature(max_curvature, curvature_factor, params);
     const int max_angle_can = (max_angle * limits.angle_deg_to_can) + 1.;
 

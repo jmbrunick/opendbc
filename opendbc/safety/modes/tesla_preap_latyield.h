@@ -39,8 +39,12 @@
 // Host-only 0x561 is not a "lateral yielded" announcement and is not part
 // of the inference above. It only widens a hands-on edge from "cancel" to
 // "block lateral, keep controls_allowed" (roundabout, or under-tracking
-// when torque matches the wheel). It cannot enable actuation, raise a
-// limit, or keep latActive. Stale after PREAP_LAT_FLAG_TIMEOUT_US.
+// when torque matches the wheel). It cannot enable actuation or keep
+// latActive. Stale after PREAP_LAT_FLAG_TIMEOUT_US.
+// Bit 0x04 (NAP roundabout cap, tesla_preap_ringcap.h) is the one limit
+// it can move: while fresh, with controls allowed and the measured speed
+// <= 21 mph, the 0x488 lateral accel check uses 4.0 m/s^2 instead of the
+// stock ~3.588. Jerk / rate checks and everything else stay stock.
 //
 // The Python card mirrors this (opendbc/car/tesla/preap/lat_yield.py).
 // Python MUST be the more eager side to cancel (longer recent window,
@@ -70,6 +74,7 @@
 #define PREAP_LAT_FLAG_MAGIC      0xA0U
 #define PREAP_LAT_FLAG_ROUNDABOUT 0x01U
 #define PREAP_LAT_FLAG_UNDERTRACK 0x02U
+#define PREAP_LAT_FLAG_RINGCAP    0x04U
 
 static bool preap_lat_seen = false;          // an active frame was allowed this session
 static uint32_t preap_lat_last_us = 0U;      // time of the last allowed active frame
@@ -90,6 +95,7 @@ static bool preap_lat_flag_seen = false;
 static uint32_t preap_lat_flag_us = 0U;
 static bool preap_lat_flag_roundabout = false;
 static bool preap_lat_flag_undertrack = false;
+static bool preap_lat_flag_ringcap = false;
 
 static void preap_lat_yield_reset(void) {
   preap_lat_seen = false;
@@ -108,6 +114,7 @@ static void preap_lat_yield_reset(void) {
   preap_lat_flag_us = 0U;
   preap_lat_flag_roundabout = false;
   preap_lat_flag_undertrack = false;
+  preap_lat_flag_ringcap = false;
 }
 
 // Called from the RX path (EPAS 25 Hz) so the 32-bit microsecond timer
@@ -228,11 +235,12 @@ static bool preap_lat_yield_instead(int hands_on_level) {
 // 0x561 byte. Magic high nibble, reserved bits clear, else ignored.
 // Always called only for a message that will not be forwarded.
 static void preap_lat_note_flag(uint8_t byte) {
-  if (((byte & 0xF0U) != PREAP_LAT_FLAG_MAGIC) || ((byte & 0x0CU) != 0U)) {
+  if (((byte & 0xF0U) != PREAP_LAT_FLAG_MAGIC) || ((byte & 0x08U) != 0U)) {
     return;
   }
   preap_lat_flag_seen = true;
   preap_lat_flag_us = microsecond_timer_get();
   preap_lat_flag_roundabout = (byte & PREAP_LAT_FLAG_ROUNDABOUT) != 0U;
   preap_lat_flag_undertrack = (byte & PREAP_LAT_FLAG_UNDERTRACK) != 0U;
+  preap_lat_flag_ringcap = (byte & PREAP_LAT_FLAG_RINGCAP) != 0U;
 }

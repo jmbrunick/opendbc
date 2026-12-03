@@ -377,6 +377,7 @@ struct CarControl {
   orientationNED @13 :List(Float32);
   angularVelocity @14 :List(Float32);
   currentCurvature @17 :Float32;  # From vehicle model
+  ringCapNAP @18 :Bool;  # NAP roundabout template: raised roundabout lateral accel limit (4.0 m/s^2) this frame, <= 21 mph
 
   cruiseControl @4 :CruiseControl;
   hudControl @5 :HUDControl;

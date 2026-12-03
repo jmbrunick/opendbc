@@ -45,6 +45,8 @@ class CarController(CarControllerBase):
 
       from opendbc.car.tesla.interface import CarInterface
       self.VM = VehicleModel(CarInterface.get_non_essential_params("TESLA_MODEL_S_HW3"))
+      from opendbc.car.tesla.preap.ring_cap import RingCapLimiter
+      self.ring_cap = RingCapLimiter()
 
   def update(self, CC, CS, now_nanos):
     if self.CP.carFingerprint == CAR.TESLA_MODEL_S_PREAP:
@@ -101,8 +103,10 @@ class CarController(CarControllerBase):
     lat_active = CC.latActive and CS.hands_on_level < 3 and not lat_yield.blocked
 
     if self.frame % 2 == 0:
-      self.apply_angle_last = apply_steer_angle_limits_vm(actuators.steeringAngleDeg, self.apply_angle_last, CS.out.vEgoRaw, CS.out.steeringAngleDeg,
-                                                          lat_active, CarControllerParams, self.VM)
+      # NAP roundabout cap (preap/ring_cap.py): identical to the stock limiter unless CC.ringCapNAP at <= 21 mph.
+      self.apply_angle_last = self.ring_cap.apply(actuators.steeringAngleDeg, self.apply_angle_last, CS.out.vEgoRaw,
+                                                  CS.out.steeringAngleDeg, lat_active, self.VM,
+                                                  getattr(CC, "ringCapNAP", False), apply_steer_angle_limits_vm)
       cntr = (self.frame // 2) % 16
       can_sends.append(self.tesla_can.create_steering_control(cntr, self.apply_angle_last, lat_active))
       # Stamp what actually goes on the wire: decides A (full control, a

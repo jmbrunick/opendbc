@@ -190,12 +190,14 @@ ROUNDABOUT_YIELD_M = 40.0
 
 # Host-only CAN. Panda consumes it and does not forward it. Magic high
 # nibble 0xA; bit0 roundabout (any hands-on yields); bit1 under-tracking
-# (yield when torque matches the wheel). Other low bits must be 0 or the
-# byte is ignored. A stale flag times out in panda (250 ms).
+# (yield when torque matches the wheel); bit2 roundabout cap (preap/ring_cap.py,
+# accel limit only, panda re-checks its own speed <= 21 mph). Bit3 must be 0 or
+# the byte is ignored. A stale flag times out in panda (250 ms).
 YIELD_FLAG_ADDR = 0x561
 YIELD_FLAG_MAGIC = 0xA0
 FLAG_ROUNDABOUT = 0x01
 FLAG_UNDERTRACK = 0x02
+FLAG_RINGCAP = 0x04      # NAP roundabout cap: panda raises ONLY the 0x488 accel limit (tesla_preap_ringcap.h)
 
 
 def _sign(value: float, deadband: float) -> int:
@@ -288,11 +290,13 @@ def immediate_lat_yield(*, hands, torque_nm, commanded_angle_deg, measured_angle
     measured_angle_deg=measured_angle_deg, undertrack=undertrack, roundabout=False)
 
 
-def encode_yield_flag(roundabout: bool, undertrack: bool) -> bytes:
+def encode_yield_flag(roundabout: bool, undertrack: bool, ring_cap: bool = False) -> bytes:
   """One-byte host→panda context. Never forwarded onto the car."""
   value = YIELD_FLAG_MAGIC
   if roundabout:
     value |= FLAG_ROUNDABOUT
   if undertrack:
     value |= FLAG_UNDERTRACK
+  if ring_cap:
+    value |= FLAG_RINGCAP
   return bytes((value & 0xFF,))

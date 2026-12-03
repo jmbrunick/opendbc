@@ -36,8 +36,8 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
     return false;
   }
 
-  // Host→panda yield context (roundabout / under-track). Not a yielded bit
-  // and not an actuation allowance. Never forwarded onto the car.
+  // Host→panda yield context (roundabout / under-track / roundabout cap).
+  // Not a yielded bit and not an actuation allowance. Never forwarded onto the car.
   if (msg->addr == PREAP_LAT_FLAG_ADDR) {
     if (GET_LEN(msg) == 1U) {
       preap_lat_note_flag(msg->data[0]);
@@ -68,7 +68,7 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
     int steer_control_type = msg->data[2] >> 6;
     bool steer_control_enabled = steer_control_type == 1;
 
-    if (steer_angle_cmd_checks_vm(desired_angle, steer_control_enabled, PREAP_STEERING_LIMITS, PREAP_STEERING_PARAMS)) {
+    if (preap_steer_angle_cmd_checks(desired_angle, steer_control_enabled, PREAP_STEERING_LIMITS, PREAP_STEERING_PARAMS)) {
       violation = true;
     }
     if ((steer_control_type != 0) && (steer_control_type != 1)) {

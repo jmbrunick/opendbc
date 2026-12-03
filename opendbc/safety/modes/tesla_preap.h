@@ -37,7 +37,7 @@
 //   across all Pre-AP EPAS firmware versions, these can be re-enabled.
 //
 // ALL ACTUAL SAFETY CHECKS REMAIN FULLY ACTIVE:
-//   - Steering angle + rate limits via steer_angle_cmd_checks_vm()
+//   - Steering angle + rate limits via steer_angle_cmd_checks_vm() (roundabout cap: tesla_preap_ringcap.h)
 //   - controls_allowed gating on all TX
 //   - Disengage on hands-on override (level >= 2), except during a
 //     blinker-latched driver turn in tesla_preap_blinker.h (one lamp XOR,
@@ -133,6 +133,7 @@ static uint32_t preap_last_stalk_engage_us = 0;
 
 #include "opendbc/safety/modes/tesla_preap_blinker.h"
 #include "opendbc/safety/modes/tesla_preap_latyield.h"
+#include "opendbc/safety/modes/tesla_preap_ringcap.h"
 #include "opendbc/safety/modes/tesla_preap_radar.h"
 #include "opendbc/safety/modes/tesla_preap_rx.h"
 
