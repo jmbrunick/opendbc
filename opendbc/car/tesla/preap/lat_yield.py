@@ -39,6 +39,11 @@ INFERENCE CONTRACT (read before touching any lateral handoff/transition):
   test_lat_yield_inference_guard.py. That guard fails when the handoff
   constants and these windows diverge; do not "fix" it by editing only the
   pin.
+  Ring hold (NAP roundabout template, Dec 2026): after a driver takeover on a
+  roundabout, OP does not auto-resume until the car is ASSUMED_RING_HOLD_PAST_EXIT_M
+  (20 m) past the ring exit (a deliberate stalk pull still resumes). This only
+  LENGTHENS a yield (type 0 longer); the take-back is the same 1.0 s blend, so
+  the windows here are unchanged. Pinned by the guard test.
 
 Ordering contract with panda (see tesla_preap_latyield.h): this side is
 the MORE EAGER to cancel. Panda alone must never drop controls_allowed
@@ -72,6 +77,8 @@ BLOCK_CLEAR_S = 0.20
 ASSUMED_BLEND_TIME_S = 1.0
 ASSUMED_HANDS_OFF_CONFIRM_S = 0.15
 ASSUMED_FRAME_PERIOD_S = 0.02  # DAS_steeringControl, 50 Hz
+# Roundabout template ring hold: no automatic resume mid-ring (a longer yield only).
+ASSUMED_RING_HOLD_PAST_EXIT_M = 20.0
 
 # Panda constants (tesla_preap_latyield.h) — checked by tests.
 PANDA_RECENT_S = 0.100

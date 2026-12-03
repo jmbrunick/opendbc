@@ -31,6 +31,10 @@
 // opendbc/car/tesla/preap/lat_yield.py, and the tests (including
 // selfdrive/controls/lib/tests/test_lat_yield_inference_guard.py in openpilot).
 // Reflash the panda after changing anything here.
+// Ring hold (openpilot roundabout template): after a takeover on a ring,
+// openpilot holds the yield (type 0) until 20 m past the exit unless the
+// driver pulls the stalk. A longer yield only: no window here changes.
+// RING_HOLD_PAST_EXIT_M = 20 (pinned by test_lat_yield_inference_guard.py).
 //
 // Host-only 0x561 is not a "lateral yielded" announcement and is not part
 // of the inference above. It only widens a hands-on edge from "cancel" to
