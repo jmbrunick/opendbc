@@ -73,10 +73,6 @@ def get_preap_params(ret, fingerprint):
     ret.longitudinalTuning.kpV = [0.0]
     ret.longitudinalTuning.kiBP = [0.0]
     ret.longitudinalTuning.kiV = [0.0]
-    try:
-      ret.longitudinalTuning.kf = 1.0
-    except AttributeError:
-      pass
     ret.longitudinalActuatorDelay = 0.8
     ret.minEnableSpeed = 18.0 * CV.MPH_TO_MS
 

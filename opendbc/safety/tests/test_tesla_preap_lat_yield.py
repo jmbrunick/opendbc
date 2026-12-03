@@ -288,7 +288,6 @@ class _LatYieldMixin:
     self.assertTrue(self.safety.get_controls_allowed())
     self.assertTrue(self._steer(T0 + 2000000))  # no stale block after re-engage
 
-
   def _epas(self, angle, hands, torque=0.0, eac_status=1, eac_error_code=0):
     values = {
       "EPAS_internalSAS": angle,
