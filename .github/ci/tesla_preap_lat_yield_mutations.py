@@ -62,7 +62,8 @@ def _windows(us: int) -> tuple[tuple[bytes, bytes], ...]:
 
 MUTATIONS = (
   Mutation("panda-always-cancel", RX,
-           ((b"if (!controls_allowed || preap_lat_in_full_control()) {", b"if (true) {"),),
+           ((b"if (!controls_allowed || (preap_lat_in_full_control() && !yield_instead)) {",
+             b"if (true || !yield_instead) {"),),
            (SAFETY_T,)),
   Mutation("panda-never-cancel", HEADER,
            ((b"  return (microsecond_timer_get() - preap_lat_last_us) <= PREAP_LAT_RECENT_US;",
@@ -109,8 +110,9 @@ MUTATIONS = (
              b"handle_steering_disengage(ret.steeringDisengage, True)"),),
            (CARD_T,)),
   Mutation("panda-generic-rx-check-still-drops", RX,
-           ((b"(preap_blinker_turn_blocks_disengage() || !preap_lat_in_full_control());",
-             b"preap_blinker_turn_blocks_disengage();"),),
+           (((b"(preap_blinker_turn_blocks_disengage() || !preap_lat_in_full_control() ||\n"
+              + b"     preap_lat_yield_instead(preap_hands_on_level))"),
+             b"preap_blinker_turn_blocks_disengage()"),),
            (SAFETY_T,)),
 )
 
