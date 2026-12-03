@@ -127,7 +127,8 @@ class PreAPEngagement:
 
   def process_buttons(self, cruise_buttons, prev_cruise_buttons, curr_time_ms,
                       v_ego, speed_units, use_pedal, pedal_long_allowed,
-                      long_control_allowed, real_brake_pressed, di_cruise_state="OFF"):
+                      long_control_allowed, real_brake_pressed, di_cruise_state="OFF",
+                      stalk_acc=False):
     button_events = []
     long_control_allowed = long_control_allowed and (not use_pedal or not real_brake_pressed)
 
@@ -174,10 +175,10 @@ class PreAPEngagement:
       if curr_time_ms - self.stalk_pull_time_ms > self.double_pull_window_ms:
         self.pending_enable = False
 
-    # Brake drops longitudinal while keeping lateral (pedal mode only).
+    # Brake drops longitudinal while keeping lateral (pedal and stalk cruise).
     # Use the level so engagement cannot acquire pedal authority under a
     # brake that was already held before the stalk request.
-    if use_pedal:
+    if use_pedal or stalk_acc:
       if real_brake_pressed and self.cruiseEnabled and self.enableLongControl:
         carlog.debug("BRAKE held — dropping longitudinal")
         self._drop_longitudinal_keep_lateral()

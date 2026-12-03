@@ -13,6 +13,9 @@ class NAPParamKeys:
   ADAPTIVE_ACCEL = "NAPAdaptiveAccel"
   ONE_PEDAL_LONG = "NAPOnePedalLong"
   PEDAL_ENABLED = "NAPPedalEnabled"
+  # No-pedal stalk cruise. Default off. Force is dev-only (0 = follow the toggle).
+  STALK_ACC = "NAPStalkAcc"
+  STALK_ACC_FORCE = "NAPStalkAccForce"
   FOLLOW_DISTANCE = "NAPFollowDistance"
   FOLLOW_DISTANCE_CITY = "NAPFollowDistanceCity"
   FOLLOW_DISTANCE_HWY = "NAPFollowDistanceHwy"
@@ -51,6 +54,8 @@ DEFAULTS = {
   NAPParamKeys.ADAPTIVE_ACCEL: True,
   NAPParamKeys.ONE_PEDAL_LONG: False,
   NAPParamKeys.PEDAL_ENABLED: False,
+  NAPParamKeys.STALK_ACC: False,
+  NAPParamKeys.STALK_ACC_FORCE: 0,
   NAPParamKeys.FOLLOW_DISTANCE: 4,
   NAPParamKeys.FOLLOW_DISTANCE_CITY: 4,
   NAPParamKeys.FOLLOW_DISTANCE_HWY: 4,

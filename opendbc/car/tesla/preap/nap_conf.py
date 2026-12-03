@@ -22,6 +22,8 @@ CONFIG_FILE = "/data/nap_params.json"
 DEFAULT_CONFIG = {
   'double_pull_window_ms': 400,
   'use_pedal': False,
+  'stalk_acc': False,
+  'stalk_acc_force': 0,
   'one_pedal_long': False,
   'pedal_calibrated': False,
   'accel_profile': 'Chill',
@@ -210,6 +212,36 @@ class NAPConf:
   @use_pedal.setter
   def use_pedal(self, value):
     self._put_param_bool(NAPParamKeys.PEDAL_ENABLED, 'use_pedal', value)
+
+  @property
+  def stalk_acc(self):
+    """Settings toggle 'Stalk Cruise (no pedal)'. Default off."""
+    try:
+      return self._get_param_bool(NAPParamKeys.STALK_ACC, 'stalk_acc', False)
+    except Exception:
+      return False
+
+  @stalk_acc.setter
+  def stalk_acc(self, value):
+    self._put_param_bool(NAPParamKeys.STALK_ACC, 'stalk_acc', value)
+
+  @property
+  def stalk_acc_force(self):
+    """Dev param NAPStalkAccForce. Nonzero forces stalk mode and disables the pedal."""
+    try:
+      return self._get_param_int(NAPParamKeys.STALK_ACC_FORCE, 'stalk_acc_force', 0) != 0
+    except Exception:
+      return False
+
+  @property
+  def pedal_long_enabled(self):
+    pedal, _stalk = resolve_long_mode(self.use_pedal, self.stalk_acc, self.stalk_acc_force)
+    return pedal
+
+  @property
+  def stalk_acc_active(self):
+    _pedal, stalk = resolve_long_mode(self.use_pedal, self.stalk_acc, self.stalk_acc_force)
+    return stalk
 
   @property
   def radar_enabled(self):
@@ -419,6 +451,8 @@ class NAPConf:
     print("")
     print("  [LONGITUDINAL]")
     print(f"    Pedal Enabled:        {'ON' if self.use_pedal else 'OFF'}")
+    print(f"    Stalk Cruise:         {'ON' if self.stalk_acc_active else 'OFF'}")
+    print(f"    Stalk Force:          {'ON' if self.stalk_acc_force else 'OFF'}")
     print(f"    Pedal Calibrated:     {'YES' if self.pedal_calibrated else 'NO'}")
     print(f"    Accel Profile:        {self.accel_profile}")
     print("")
@@ -443,6 +477,10 @@ class NAPConf:
     return {
       'double_pull_window_ms': self.double_pull_window_ms,
       'use_pedal': self.use_pedal,
+      'stalk_acc': self.stalk_acc,
+      'stalk_acc_force': self.stalk_acc_force,
+      'stalk_acc_active': self.stalk_acc_active,
+      'pedal_long_enabled': self.pedal_long_enabled,
       'pedal_calibrated': self.pedal_calibrated,
       'accel_profile': self.accel_profile,
       'pedal_min': self.pedal_min,
@@ -465,6 +503,39 @@ class NAPConf:
 
   def reload(self):
     self._load()
+
+
+def resolve_long_mode(pedal_enabled, stalk_toggle, force):
+  """Which longitudinal actuator this car should use.
+
+  Returns (pedal_long, stalk_acc). Force wins: stalk on, pedal treated as
+  absent, so a pedal car can test. Otherwise stalk cruise runs only when
+  the toggle is on and the pedal is not the actuator. Both off is stock
+  Tesla cruise (steering only).
+  """
+  if force:
+    return False, True
+  pedal = bool(pedal_enabled)
+  return pedal, bool(stalk_toggle) and not pedal
+
+
+def conf_pedal_long(conf) -> bool:
+  """Pedal owns long. SimpleNamespace test doubles that only set use_pedal stay on that path."""
+  owner = type(conf)
+  if isinstance(getattr(owner, "pedal_long_enabled", None), property):
+    return bool(conf.pedal_long_enabled)
+  if "pedal_long_enabled" in getattr(conf, "__dict__", {}):
+    return bool(conf.pedal_long_enabled)
+  return bool(getattr(conf, "use_pedal", False))
+
+
+def conf_stalk_acc(conf) -> bool:
+  owner = type(conf)
+  if isinstance(getattr(owner, "stalk_acc_active", None), property):
+    return bool(conf.stalk_acc_active)
+  if "stalk_acc_active" in getattr(conf, "__dict__", {}):
+    return bool(conf.stalk_acc_active)
+  return False
 
 
 nap_conf = NAPConf()

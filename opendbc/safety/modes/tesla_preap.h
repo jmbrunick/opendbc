@@ -134,6 +134,7 @@ static uint32_t preap_last_stalk_engage_us = 0;
 #include "opendbc/safety/modes/tesla_preap_blinker.h"
 #include "opendbc/safety/modes/tesla_preap_latyield.h"
 #include "opendbc/safety/modes/tesla_preap_radar.h"
+#include "opendbc/safety/modes/tesla_preap_stalk.h"
 #include "opendbc/safety/modes/tesla_preap_rx.h"
 
 #include "opendbc/safety/modes/tesla_preap_tx.h"
@@ -151,6 +152,8 @@ static safety_config tesla_preap_init(uint16_t param) {
   preap_enable_pedal = GET_FLAG(param, PREAP_FLAG_ENABLE_PEDAL) && !preap_pedal_calibration && !mixed_calib;
   preap_radar_emulation = GET_FLAG(param, PREAP_FLAG_RADAR_EMULATION) && !preap_pedal_calibration && !mixed_calib;
   preap_pedal_bus = GET_FLAG(param, PREAP_FLAG_PEDAL_BUS_ZERO) ? 0U : 2U;
+  preap_stalk_reset();
+  preap_stalk_acc = GET_FLAG(param, PREAP_FLAG_STALK_ACC) && !preap_pedal_calibration && !mixed_calib;
 
   preap_gear = 4;
   preap_gear_prev = 4;

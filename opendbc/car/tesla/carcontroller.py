@@ -8,7 +8,7 @@ from opendbc.car.tesla.teslacan_legacy import TeslaCANRaven
 from opendbc.car.tesla.values import CarControllerParams, CANBUS, LEGACY_CARS, CAR
 from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.tesla.preap.carcontroller import PreAPLongController, init_preap_can
-from opendbc.car.tesla.preap.nap_conf import nap_conf
+from opendbc.car.tesla.preap.nap_conf import conf_stalk_acc, nap_conf
 from opendbc.car.tesla.preap.stock_cc_spoofer import StockCCSpoofer
 
 
@@ -135,10 +135,18 @@ class CarController(CarControllerBase):
 
     # Stock-CC stalk spoofs (CANCEL / SET_ACCEL). Independent of op-long —
     # the engagement FSM publishes its intent through CarState flags and the
-    # spoofer is the only TX path for 0x45 STW_ACTN_RQ frames.
-    can_sends.extend(self.stock_cc.update(CS, self.frame, self.tesla_can, CANBUS.party))
+    # spoofer is the only TX path for engage/cancel 0x45 frames.
+    stock_sends = self.stock_cc.update(CS, self.frame, self.tesla_can, CANBUS.party)
+    can_sends.extend(stock_sends)
     if self.stock_cc.pcc_event:
       CS.pccEvent = self.stock_cc.pcc_event
+
+    # Stalk cruise owns speed steps only when the engage/cancel spoofer is
+    # idle, so there is still a single 0x45 on the bus this slot.
+    tracker = getattr(CS, "stalk_acc", None)
+    spoofer_busy = bool(stock_sends) or self.stock_cc.cancel_pending or self.stock_cc.cc_engage_phase != 0
+    if tracker is not None and conf_stalk_acc(nap_conf) and not spoofer_busy:
+      can_sends.extend(tracker.update(CC, CS, self.tesla_can, CANBUS.party))
 
     # Tinkla 0.6.6 donor contract: stream VIN/position/EPAS on 0x560
     # when radar is on. Empty VIN is 17 spaces (this-car passthrough);

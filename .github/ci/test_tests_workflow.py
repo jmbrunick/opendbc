@@ -67,6 +67,7 @@ class TestWorkflowContract(unittest.TestCase):
       ("    - name: Run NAP car and safety suites", (
         "opendbc/car/tesla/preap/tests/",
         "opendbc/safety/tests/test_tesla_preap.py",
+        "opendbc/safety/tests/test_tesla_preap_stalk_acc.py",
         "opendbc/safety/tests/test_tesla_preap_blinker.py",
         "opendbc/safety/tests/test_tesla_preap_lat_yield.py",
         "opendbc/safety/tests/test_tesla_preap_radar_carconfig.py",
@@ -113,6 +114,8 @@ class TestWorkflowContract(unittest.TestCase):
       "opendbc/car/tesla/preap/tests/test_vdas_grade_control.py",
       "opendbc/car/tesla/preap/tests/test_accel_limits.py",
       "opendbc/car/tesla/preap/tests/test_engage_grace.py",
+      "opendbc/car/tesla/preap/tests/test_stalk_acc.py",
+      "opendbc/car/tesla/preap/tests/test_preap_interface.py",
     )
     for test_path in required_test_paths:
       self.assertIn(test_path, normalized_lines(focused_job))

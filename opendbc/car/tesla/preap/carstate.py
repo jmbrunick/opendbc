@@ -7,7 +7,9 @@ from opendbc.car import Bus, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.tesla.values import DBC, CANBUS, GEAR_MAP, STEER_THRESHOLD
 from opendbc.car.tesla.preap.nap_params import NAPParamKeys
-from opendbc.car.tesla.preap.nap_conf import nap_conf, PEDAL_DI_PRESSED
+from opendbc.car.tesla.preap.nap_conf import conf_pedal_long, conf_stalk_acc, nap_conf, PEDAL_DI_PRESSED
+from opendbc.car.tesla.preap.stalk_acc import StalkAccController
+from opendbc.car.tesla.values import CruiseButtons
 
 try:
   from openpilot.common.params import Params as _NAPParams
@@ -90,8 +92,21 @@ def update_preap(cs, can_parsers):
   elif speed_units == "MPH":
     ret.vEgoCluster = digital_speed * CV.MPH_TO_MS
 
-  if cs.enableLongControl and nap_conf.use_pedal:
+  # DI_cruiseSet is the stock cruise set speed in the car's display units.
+  cruise_set_raw = float(cp_chassis.vl["DI_state"]["DI_cruiseSet"])
+  if speed_units == "KPH":
+    cs.di_cruise_set_ms = cruise_set_raw * CV.KPH_TO_MS
+  elif speed_units == "MPH":
+    cs.di_cruise_set_ms = cruise_set_raw * CV.MPH_TO_MS
+  else:
+    cs.di_cruise_set_ms = None
+
+  pedal_long = conf_pedal_long(nap_conf)
+  stalk_acc = conf_stalk_acc(nap_conf)
+  if cs.enableLongControl and pedal_long:
     ret.cruiseState.speed = cs.pedal_speed_kph * CV.KPH_TO_MS
+  elif stalk_acc and cs.di_cruise_set_ms is not None:
+    ret.cruiseState.speed = cs.di_cruise_set_ms
   elif speed_units is not None:
     ret.cruiseState.speed = max(ret.vEgoCluster, 1e-3)
 
@@ -116,9 +131,8 @@ def update_preap(cs, can_parsers):
   ret.stockAeb = False
   ret.stockLkas = False
 
-  # Buttons + engagement FSM
+  # Buttons + engagement FSM. Echo filter runs below, before the FSM.
   cs.prev_cruise_buttons = cs.cruise_buttons
-  cs.cruise_buttons = int(cp_chassis.vl["STW_ACTN_RQ"]["SpdCtrlLvr_Stat"])
   cs.msg_stw_actn_req = copy.copy(cp_chassis.vl["STW_ACTN_RQ"])
 
   # Follow distance dial
@@ -131,7 +145,20 @@ def update_preap(cs, can_parsers):
         cs.prev_stalk_follow = stalk_follow
 
   curr_time_ms = _current_time_millis()
-  use_pedal = nap_conf.use_pedal
+  raw_stalk = int(cp_chassis.vl["STW_ACTN_RQ"]["SpdCtrlLvr_Stat"])
+  if not hasattr(cs, "stalk_acc"):
+    cs.stalk_acc = StalkAccController()
+  if not hasattr(cs, "prev_raw_stalk"):
+    cs.prev_raw_stalk = CruiseButtons.IDLE
+  if raw_stalk != cs.prev_raw_stalk and not cs.stalk_acc.is_echo(raw_stalk, curr_time_ms):
+    cs.stalk_acc.note_driver(raw_stalk, curr_time_ms)
+  cs.prev_raw_stalk = raw_stalk
+  if cs.stalk_acc.is_echo(raw_stalk, curr_time_ms):
+    cs.cruise_buttons = CruiseButtons.IDLE
+  else:
+    cs.cruise_buttons = raw_stalk
+
+  use_pedal = conf_pedal_long(nap_conf)
   pedal_factor = float(nap_conf.pedal_factor)
   pedal_transform_valid = math.isfinite(pedal_factor) and abs(pedal_factor) > 1e-6
   pedal_long_allowed = use_pedal and pedal_transform_valid
@@ -140,7 +167,8 @@ def update_preap(cs, can_parsers):
   button_events = cs.engagement.process_buttons(
     cs.cruise_buttons, cs.prev_cruise_buttons, curr_time_ms,
     ret.vEgo, cs.speed_units, use_pedal, pedal_long_allowed,
-    long_control_allowed, cs.real_brake_pressed, cs.di_cruise_state)
+    long_control_allowed, cs.real_brake_pressed, cs.di_cruise_state,
+    stalk_acc=stalk_acc)
   # Suppress brakePressed so generic brake-disengage path doesn't kill lateral.
   # driverBrakeApplied is the same switch for checks that must see the pedal
   # without taking that disengage path.
@@ -173,7 +201,7 @@ def update_preap(cs, can_parsers):
   cs.pedal_interceptor_value = cs.pedal.interceptor_value
   cs.pedal_timeout = cs.pedal.timeout
 
-  if nap_conf.use_pedal:
+  if pedal_long:
     ret.gasPressed = cs.pedal.gas_pressed
     cs.engagement.maybe_one_pedal_gas_kick(
       bool(ret.gasPressed), bool(nap_conf.one_pedal_long),
@@ -182,6 +210,14 @@ def update_preap(cs, can_parsers):
     cs.enableLongControl = cs.engagement.enableLongControl
     cs.enableJustCC = cs.engagement.enableJustCC
     cs.pedal_speed_kph = cs.engagement.pedal_speed_kph
+    cs.longCtrlEvent = cs.engagement.longCtrlEvent
+    cs.one_pedal_pause_latched = bool(cs.engagement._one_pedal_pause_latched)
+  elif stalk_acc:
+    # Same pause as One-Pedal Long: a gas touch holds long off until a stalk pull.
+    # DI_pedalPos is the accelerator; there is no interceptor on this path.
+    cs.engagement.maybe_one_pedal_gas_kick(bool(ret.gasPressed), True)
+    cs.enableLongControl = cs.engagement.enableLongControl
+    cs.enableJustCC = cs.engagement.enableJustCC
     cs.longCtrlEvent = cs.engagement.longCtrlEvent
     cs.one_pedal_pause_latched = bool(cs.engagement._one_pedal_pause_latched)
 
@@ -194,13 +230,13 @@ def update_preap(cs, can_parsers):
   ret.teslaCCEngaged = cs.pccEvent == "teslaCCEngaged"
   ret.teslaCCDisengaged = cs.pccEvent == "teslaCCDisengaged"
   ret.teslaCCNotArmed = (
-    not nap_conf.use_pedal
+    not pedal_long
     and cs.cruiseEnabled
     and cs.enableLongControl
     and cs.di_cruise_state not in ("STANDBY", "ENABLED")
   )
   ret.enableLongControl = bool(cs.engagement.enableLongControl)
-  ret.pedalLongActive = bool(getattr(cs, 'pedal_authority_active', False)) and nap_conf.use_pedal
+  ret.pedalLongActive = bool(getattr(cs, 'pedal_authority_active', False)) and pedal_long
   ret.pedalAuthorityRequested = bool(getattr(cs, 'pedal_authority_requested', False))
   ret.pedalAuthorityState = int(getattr(cs, 'pedal_authority_state', 0)) & 0xFF
   ret.pedalAuthorityAction = int(getattr(cs, 'pedal_authority_action', 0)) & 0xFF

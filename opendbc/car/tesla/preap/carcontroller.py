@@ -4,7 +4,7 @@ import numpy as np
 
 from opendbc.can import CANPacker
 from opendbc.car import Bus
-from opendbc.car.tesla.preap.nap_conf import nap_conf
+from opendbc.car.tesla.preap.nap_conf import conf_pedal_long, nap_conf
 from opendbc.car.tesla.preap.interface import get_preap_accel_limits
 from opendbc.car.tesla.pedal.controller import get_zero_torque, PEDAL_RAMP_RATE_UP
 from opendbc.car.tesla.preap.virtual_das import VirtualDAS
@@ -353,7 +353,9 @@ class PreAPLongController:
     if one_pedal_pause:
       requested_long = False
     long_active = requested_long and CC.longActive
-    use_pedal = nap_conf.use_pedal
+    # pedal_long_enabled is false when NAPStalkAccForce disables the pedal.
+    # Test doubles that only set use_pedal keep the pedal path.
+    use_pedal = conf_pedal_long(nap_conf)
     pedal_factor = float(nap_conf.pedal_factor)
     pedal_transform_valid = np.isfinite(pedal_factor) and abs(pedal_factor) > 1e-6
     pedal_long_allowed = use_pedal and pedal_transform_valid
