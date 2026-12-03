@@ -112,6 +112,8 @@ static void tesla_preap_rx_hook(const CANPacket_t *msg) {
     if (cruise_state == 3) {
       vehicle_moving = false;
     }
+    // Stored for the stalk-ACC ceiling/floor. Unused when that flag is off.
+    preap_stalk_rx_di(msg);
   }
 
   // DI brake closes the interval before the slower BrakeMessage arrives.
@@ -158,6 +160,7 @@ static void tesla_preap_rx_hook(const CANPacket_t *msg) {
   // Stalk engagement (STW_ACTN_RQ: 0x45) with echo-filtered cancel
   if (msg->addr == 0x45U) {
     int lever = msg->data[0] & 0x3FU;
+    preap_stalk_rx_stw(msg);
     // TurnIndLvr_Stat 16|2@1: IDLE=0 LEFT=1 RIGHT=2 SNA=3
     preap_update_stalk((int)(msg->data[2] & 0x03U));
     if (lever == 2) {  // RWD = pull toward driver = enable

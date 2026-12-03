@@ -2,11 +2,13 @@ import numpy as np
 
 from opendbc.car import get_safety_config, structs
 from opendbc.car.carlog import carlog
-from opendbc.car.tesla.preap.nap_conf import nap_conf
+from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.tesla.preap.nap_conf import conf_pedal_long, conf_stalk_acc, nap_conf
 
 # Safety param flags matching tesla_preap.h (renumbered — LONG_CONTROL removed as dead code)
 PREAP_FLAG_ENABLE_PEDAL = 1
 PREAP_FLAG_RADAR_EMULATION = 2
+PREAP_FLAG_STALK_ACC = 1 << 7
 from opendbc.car.tesla.preap.constants import (
   ACCEL_PREAP_BP, ACCEL_PREAP_PROFILES,
   PEDAL_LONG_K_BP, PEDAL_LONG_KP_V, PEDAL_LONG_KI_V,
@@ -34,12 +36,18 @@ def get_preap_accel_limits(current_speed):
 def get_preap_params(ret, fingerprint):
   # Build safety param flags for the standalone Pre-AP safety mode
   flags = 0
-  use_pedal = nap_conf.use_pedal
+  # pedal_long / stalk_acc honor NAPStalkAccForce. A test double that only
+  # sets use_pedal keeps today's pedal path (conf_* falls back to it).
+  use_pedal = conf_pedal_long(nap_conf)
+  stalk_acc = conf_stalk_acc(nap_conf)
   radar_enabled = nap_conf.radar_enabled
-  carlog.info("Pre-AP fingerprint: use_pedal=%s radar_enabled=%s", use_pedal, radar_enabled)
+  carlog.info("Pre-AP fingerprint: use_pedal=%s stalk_acc=%s radar_enabled=%s",
+              use_pedal, stalk_acc, radar_enabled)
 
   if use_pedal:
     flags |= PREAP_FLAG_ENABLE_PEDAL
+  if stalk_acc:
+    flags |= PREAP_FLAG_STALK_ACC
   if radar_enabled:
     flags |= PREAP_FLAG_RADAR_EMULATION
 
@@ -48,12 +56,25 @@ def get_preap_params(ret, fingerprint):
   ]
   ret.radarUnavailable = not radar_enabled
   ret.steerControlType = structs.CarParams.SteerControlType.angle
-  # Only claim longitudinal control when a Comma Pedal is installed. Without
-  # the pedal NAP can't actuate throttle — stock Tesla CC handles speed via
-  # the stalk-spoof engage/cancel in carcontroller.py, so op-long would just
-  # run a planner whose output is silently discarded.
-  ret.openpilotLongitudinalControl = use_pedal
-  ret.pcmCruise = not use_pedal
+  # Pedal: openpilot actuates throttle. Stalk cruise (no pedal, toggle on):
+  # openpilot's planner runs and the stalk spoofer tracks it. Otherwise
+  # stock Tesla CC holds speed and op-long would only discard the plan.
+  if use_pedal or stalk_acc:
+    ret.openpilotLongitudinalControl = True
+    ret.pcmCruise = False
+  else:
+    ret.openpilotLongitudinalControl = False
+    ret.pcmCruise = True
+
+  if stalk_acc and not use_pedal:
+    # Feedforward is the planner accel (PID gains stay 0). The stalk loop
+    # is slower than the pedal, so the actuator delay is longer.
+    ret.longitudinalTuning.kpBP = [0.0]
+    ret.longitudinalTuning.kpV = [0.0]
+    ret.longitudinalTuning.kiBP = [0.0]
+    ret.longitudinalTuning.kiV = [0.0]
+    ret.longitudinalActuatorDelay = 0.8
+    ret.minEnableSpeed = 18.0 * CV.MPH_TO_MS
 
   if use_pedal:
     ret.longitudinalTuning.kpBP = PEDAL_LONG_K_BP

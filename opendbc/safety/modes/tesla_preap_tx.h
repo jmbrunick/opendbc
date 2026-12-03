@@ -59,6 +59,10 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
     if ((lever == 1) && !controls_allowed) {
       pcm_cruise_check(false);
     }
+    // Flag off: the check above is the whole 0x45 policy (stock).
+    if (preap_stalk_acc && !tesla_preap_stalk_tx_ok(msg, lever)) {
+      violation = true;
+    }
   }
 
   // DAS_steeringControl (0x488)

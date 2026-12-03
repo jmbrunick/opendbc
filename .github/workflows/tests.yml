@@ -34,6 +34,7 @@ jobs:
           opendbc/car/tesla/test_pedal_regen.py \
           opendbc/safety/tests/test_mg.py \
           opendbc/safety/tests/test_tesla_preap.py \
+          opendbc/safety/tests/test_tesla_preap_stalk_acc.py \
           opendbc/safety/tests/test_tesla_preap_blinker.py \
           opendbc/safety/tests/test_tesla_preap_lat_yield.py \
           opendbc/safety/tests/test_tesla_preap_radar_carconfig.py
@@ -45,6 +46,7 @@ jobs:
           opendbc/car/tesla/test_pedal_regen.py \
           opendbc/safety/tests/test_mg.py \
           opendbc/safety/tests/test_tesla_preap.py \
+          opendbc/safety/tests/test_tesla_preap_stalk_acc.py \
           opendbc/safety/tests/test_tesla_preap_blinker.py \
           opendbc/safety/tests/test_tesla_preap_lat_yield.py \
           opendbc/safety/tests/test_tesla_preap_radar_carconfig.py
@@ -94,6 +96,8 @@ jobs:
           opendbc/car/tesla/preap/tests/test_vdas_grade_control.py \
           opendbc/car/tesla/preap/tests/test_accel_limits.py \
           opendbc/car/tesla/preap/tests/test_engage_grace.py \
+          opendbc/car/tesla/preap/tests/test_stalk_acc.py \
+          opendbc/car/tesla/preap/tests/test_preap_interface.py \
           opendbc/car/tesla/preap/tests/test_longitudinal_tuning.py
     - name: Run historical mutation checks
       run: |

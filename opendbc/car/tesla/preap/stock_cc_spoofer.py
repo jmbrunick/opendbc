@@ -10,6 +10,7 @@ side and this module communicate exclusively through CarState flags so
 neither has to reach into the other's state.
 """
 from opendbc.car.carlog import carlog
+from opendbc.car.tesla.preap.nap_conf import conf_stalk_acc, nap_conf
 from opendbc.car.tesla.values import CruiseButtons
 
 
@@ -54,16 +55,20 @@ class StockCCSpoofer:
       carlog.debug("StockCC: ENGAGING (di=%s)", getattr(CS, "di_cruise_state", "OFF"))
       CS.preap_cc_engage_needed = False
 
-    # --- TX one frame per 10ms slot (frame % 10 == 0) ---
+    # Stock path: one frame per 100 ms slot. Stalk-ACC engage retries are
+    # 350 ms so they clear the panda's 300 ms step limit.
+    slot = frame % (35 if conf_stalk_acc(nap_conf) else 10) == 0
+    # --- TX one frame per slot ---
     cancel_ready = (frame - self.cancel_frame) >= CANCEL_DELAY_FRAMES
-    if self.cancel_pending and cancel_ready and frame % 10 == 0:
+    if self.cancel_pending and cancel_ready and slot:
       sent = self._send(CS, tesla_can, can_bus_party, CruiseButtons.CANCEL)
       if sent is not None:
         can_sends.append(sent)
         self.cancel_pending = False
-    elif self.cc_engage_phase == _PHASE_ENGAGING and frame % 10 == 0:
+    elif self.cc_engage_phase == _PHASE_ENGAGING and slot:
       di_state = getattr(CS, "di_cruise_state", "OFF")
-      timed_out = (frame - self.cc_engage_start_frame) >= CC_ENGAGE_TIMEOUT_FRAMES
+      engage_budget = 150 if conf_stalk_acc(nap_conf) else CC_ENGAGE_TIMEOUT_FRAMES
+      timed_out = (frame - self.cc_engage_start_frame) >= engage_budget
       if timed_out:
         carlog.warning("StockCC: engage timeout after %d frames",
                        frame - self.cc_engage_start_frame)
@@ -93,4 +98,8 @@ class StockCCSpoofer:
     if msg_stw is None:
       return None
     counter = (int(msg_stw.get("MC_STW_ACTN_RQ", 0)) + 1) % 16
-    return tesla_can.create_action_request(button, can_bus_party, counter, msg_stw)
+    frame = tesla_can.create_action_request(button, can_bus_party, counter, msg_stw)
+    tracker = getattr(CS, "stalk_acc", None)
+    if tracker is not None:
+      tracker.note_tx(button)
+    return frame
