@@ -27,6 +27,9 @@ def _stw_crc(data: bytes) -> int:
 
 
 class TestTeslaPreAPStalkAcc(unittest.TestCase):
+  # Not a second safety mode. The cross-car TX scan skips classes with no list.
+  TX_MSGS = None
+
   def setUp(self):
     self.packer = CANPackerSafety("tesla_preap")
     self.py_packer = CANPacker("tesla_preap")
