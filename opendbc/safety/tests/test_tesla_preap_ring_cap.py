@@ -8,8 +8,7 @@ the jerk / rate checks are stock even inside the gate.
 import math
 import unittest
 
-from opendbc.car.lateral import ISO_LATERAL_ACCEL
-from opendbc.car.tesla.values import AVERAGE_ROAD_ROLL
+from opendbc.car.lateral import AVERAGE_ROAD_ROLL, ISO_LATERAL_ACCEL
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY
 from opendbc.safety.tests import test_tesla_preap as preap_tests

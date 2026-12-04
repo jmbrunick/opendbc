@@ -545,7 +545,7 @@ class TestTeslaPreAPSteeringOnly(TeslaPreAPTestMixin, unittest.TestCase):
     # Tick 500ms after msgs — under the 1s min lag window for real checks but long
     # enough that a freq=0 divide-by-zero would have already tripped the pedal row.
     self.safety.set_timer(int(5e5))
-    self.safety.safety_tick_current_safety_config()
+    self.safety.safety_tick()
     self.assertTrue(self.safety.safety_config_valid(),
                     "rx_checks must stay valid without a pedal installed")
 
@@ -586,6 +586,13 @@ class TestTeslaPreAPWithPedal(TeslaPreAPTestMixin, unittest.TestCase):
     # Use clearly pressed value when gas=True; clearly not pressed when gas=False.
     raw = self.PEDAL_RAW_CLEAR_PRESS if gas else 400
     return self._pedal_msg(raw)
+
+  def test_gas_pressed_bits(self):
+    # The interceptor reads pressed only above its 650 raw threshold (rest noise sits at 424-633), so comma's
+    # generic bit test (any raw change from rest is a press) doesn't apply. Check the threshold edge instead.
+    for raw, pressed in ((0, False), (400, False), (650, False), (651, True), (self.PEDAL_RAW_CLEAR_PRESS, True), (0xFFFF, True)):
+      self._rx(self._pedal_msg(raw))
+      self.assertEqual(pressed, self.safety.get_gas_pressed_prev(), raw)
 
   def test_pedal_allowed_with_flag(self):
     self._rx(self._pcm_status_msg(True))
@@ -964,7 +971,7 @@ class TestTeslaPreAPPedalCalibration(unittest.TestCase):
     self._rx(self.packer.make_can_msg_safety("GTW_carState", 0, {"DOOR_STATE_FL": 0}))
     self._rx(self.packer.make_can_msg_safety("STW_ACTN_RQ", 0, {"SpdCtrlLvr_Stat": 0}))
     self.safety.set_timer(int(5e5))
-    self.safety.safety_tick_current_safety_config()
+    self.safety.safety_tick()
     self.assertTrue(self.safety.safety_config_valid())
 
 

@@ -38,7 +38,7 @@
 //
 // Host-only 0x561 is not a "lateral yielded" announcement and is not part
 // of the inference above. It only widens a hands-on edge from "cancel" to
-// "block lateral, keep controls_allowed" (roundabout, or under-tracking
+// "block lateral, keep safety.controls_allowed" (roundabout, or under-tracking
 // when torque matches the wheel). It cannot enable actuation or keep
 // latActive. Stale after PREAP_LAT_FLAG_TIMEOUT_US.
 // Bit 0x04 (NAP roundabout cap, tesla_preap_ringcap.h) is the one limit
@@ -48,7 +48,7 @@
 //
 // The Python card mirrors this (opendbc/car/tesla/preap/lat_yield.py).
 // Python MUST be the more eager side to cancel (longer recent window,
-// shorter grace) so panda alone never drops controls_allowed while
+// shorter grace) so panda alone never drops safety.controls_allowed while
 // openpilot still believes it is engaged (controlsMismatch).
 
 // 0x488 is sent every 20 ms. 5 frames of silence == yielded.
@@ -76,114 +76,97 @@
 #define PREAP_LAT_FLAG_UNDERTRACK 0x02U
 #define PREAP_LAT_FLAG_RINGCAP    0x04U
 
-static bool preap_lat_seen = false;          // an active frame was allowed this session
-static uint32_t preap_lat_last_us = 0U;      // time of the last allowed active frame
-static bool preap_lat_gap = false;           // the active stream lapsed since that frame
-static bool preap_lat_grace = false;         // re-arm grace running
-static uint32_t preap_lat_grace_start_us = 0U;
-static bool preap_lat_block = false;         // B edge: no active steering until hands release
-static bool preap_lat_block_clearing = false;
-static uint32_t preap_lat_block_clear_since_us = 0U;
 // Last allowed type-1 command and the latest EPAS angle / torsion, CAN frame
 // (0.1 deg, 0.01 Nm, 0 = 0). Signs match the carState frame, so help does
 // not depend on which side negates them.
-static bool preap_lat_cmd_valid = false;
-static int preap_lat_cmd_angle = 0;
-static int preap_lat_meas_angle = 0;
-static int preap_lat_torque = 0;
-static bool preap_lat_flag_seen = false;
-static uint32_t preap_lat_flag_us = 0U;
-static bool preap_lat_flag_roundabout = false;
-static bool preap_lat_flag_undertrack = false;
-static bool preap_lat_flag_ringcap = false;
 
 static void preap_lat_yield_reset(void) {
-  preap_lat_seen = false;
-  preap_lat_last_us = 0U;
-  preap_lat_gap = false;
-  preap_lat_grace = false;
-  preap_lat_grace_start_us = 0U;
-  preap_lat_block = false;
-  preap_lat_block_clearing = false;
-  preap_lat_block_clear_since_us = 0U;
-  preap_lat_cmd_valid = false;
-  preap_lat_cmd_angle = 0;
-  preap_lat_meas_angle = 0;
-  preap_lat_torque = 0;
-  preap_lat_flag_seen = false;
-  preap_lat_flag_us = 0U;
-  preap_lat_flag_roundabout = false;
-  preap_lat_flag_undertrack = false;
-  preap_lat_flag_ringcap = false;
+  safety.preap_lat_seen = false;
+  safety.preap_lat_last_us = 0U;
+  safety.preap_lat_gap = false;
+  safety.preap_lat_grace = false;
+  safety.preap_lat_grace_start_us = 0U;
+  safety.preap_lat_block = false;
+  safety.preap_lat_block_clearing = false;
+  safety.preap_lat_block_clear_since_us = 0U;
+  safety.preap_lat_cmd_valid = false;
+  safety.preap_lat_cmd_angle = 0;
+  safety.preap_lat_meas_angle = 0;
+  safety.preap_lat_torque = 0;
+  safety.preap_lat_flag_seen = false;
+  safety.preap_lat_flag_us = 0U;
+  safety.preap_lat_flag_roundabout = false;
+  safety.preap_lat_flag_undertrack = false;
+  safety.preap_lat_flag_ringcap = false;
 }
 
 // Called from the RX path (EPAS 25 Hz) so the 32-bit microsecond timer
 // can never wrap around a stale stamp.
 static void preap_lat_yield_tick(void) {
   const uint32_t now = microsecond_timer_get();
-  if (preap_lat_seen && !preap_lat_gap && ((now - preap_lat_last_us) > PREAP_LAT_GAP_US)) {
-    preap_lat_gap = true;
+  if (safety.preap_lat_seen && !safety.preap_lat_gap && ((now - safety.preap_lat_last_us) > PREAP_LAT_GAP_US)) {
+    safety.preap_lat_gap = true;
   }
-  if (preap_lat_grace && ((now - preap_lat_grace_start_us) >= PREAP_LAT_GRACE_US)) {
-    preap_lat_grace = false;
+  if (safety.preap_lat_grace && ((now - safety.preap_lat_grace_start_us) >= PREAP_LAT_GRACE_US)) {
+    safety.preap_lat_grace = false;
   }
 }
 
 // An allowed DAS_steeringControl frame with DAS_steeringControlType == 1.
 static void preap_lat_note_active_tx(void) {
   const uint32_t now = microsecond_timer_get();
-  if (!preap_lat_seen) {
+  if (!safety.preap_lat_seen) {
     // First lateral of the session: full control, no grace.
-    preap_lat_seen = true;
-    preap_lat_gap = false;
-    preap_lat_grace = false;
-  } else if (preap_lat_gap || ((now - preap_lat_last_us) > PREAP_LAT_GAP_US)) {
+    safety.preap_lat_seen = true;
+    safety.preap_lat_gap = false;
+    safety.preap_lat_grace = false;
+  } else if (safety.preap_lat_gap || ((now - safety.preap_lat_last_us) > PREAP_LAT_GAP_US)) {
     // Resumed after a yield.
-    preap_lat_gap = false;
-    preap_lat_grace = true;
-    preap_lat_grace_start_us = now;
+    safety.preap_lat_gap = false;
+    safety.preap_lat_grace = true;
+    safety.preap_lat_grace_start_us = now;
   }
-  preap_lat_last_us = now;
+  safety.preap_lat_last_us = now;
 }
 
 // True when openpilot is in full control of lateral: a hands-on edge now is
 // a yank (A) and cancels.
 static bool preap_lat_in_full_control(void) {
   preap_lat_yield_tick();
-  if (!preap_lat_seen || preap_lat_gap || preap_lat_grace) {
+  if (!safety.preap_lat_seen || safety.preap_lat_gap || safety.preap_lat_grace) {
     return false;
   }
-  return (microsecond_timer_get() - preap_lat_last_us) <= PREAP_LAT_RECENT_US;
+  return (microsecond_timer_get() - safety.preap_lat_last_us) <= PREAP_LAT_RECENT_US;
 }
 
 // Release the B-edge steering block once hands-on has stayed below the
 // disengage level for PREAP_LAT_BLOCK_CLEAR_US.
 static void preap_lat_block_update(bool steering_disengage_now) {
-  if (!preap_lat_block) {
+  if (!safety.preap_lat_block) {
     return;
   }
   if (steering_disengage_now) {
-    preap_lat_block_clearing = false;
+    safety.preap_lat_block_clearing = false;
     return;
   }
   const uint32_t now = microsecond_timer_get();
-  if (!preap_lat_block_clearing) {
-    preap_lat_block_clearing = true;
-    preap_lat_block_clear_since_us = now;
-  } else if ((now - preap_lat_block_clear_since_us) >= PREAP_LAT_BLOCK_CLEAR_US) {
-    preap_lat_block = false;
-    preap_lat_block_clearing = false;
+  if (!safety.preap_lat_block_clearing) {
+    safety.preap_lat_block_clearing = true;
+    safety.preap_lat_block_clear_since_us = now;
+  } else if ((now - safety.preap_lat_block_clear_since_us) >= PREAP_LAT_BLOCK_CLEAR_US) {
+    safety.preap_lat_block = false;
+    safety.preap_lat_block_clearing = false;
   }
 }
 
 static void preap_lat_note_cmd_angle(int desired_angle_can) {
-  preap_lat_cmd_valid = true;
-  preap_lat_cmd_angle = desired_angle_can;
+  safety.preap_lat_cmd_valid = true;
+  safety.preap_lat_cmd_angle = desired_angle_can;
 }
 
 static void preap_lat_note_meas(int angle_can, int torque_can) {
-  preap_lat_meas_angle = angle_can;
-  preap_lat_torque = torque_can;
+  safety.preap_lat_meas_angle = angle_can;
+  safety.preap_lat_torque = torque_can;
 }
 
 static int preap_lat_sign(int value, int deadband) {
@@ -193,27 +176,27 @@ static int preap_lat_sign(int value, int deadband) {
 }
 
 static bool preap_lat_flag_fresh(void) {
-  if (!preap_lat_flag_seen) {
+  if (!safety.preap_lat_flag_seen) {
     return false;
   }
-  return (microsecond_timer_get() - preap_lat_flag_us) <= PREAP_LAT_FLAG_TIMEOUT_US;
+  return (microsecond_timer_get() - safety.preap_lat_flag_us) <= PREAP_LAT_FLAG_TIMEOUT_US;
 }
 
 // Torque helps the last allowed command, or (flag only) matches the wheel
 // while the planner says OP is under-tracking. Deadband is not help.
 static bool preap_lat_torque_helps(void) {
-  const int tsign = preap_lat_sign(preap_lat_torque, PREAP_TORQUE_DIR_DEADBAND);
+  const int tsign = preap_lat_sign(safety.preap_lat_torque, PREAP_TORQUE_DIR_DEADBAND);
   if (tsign == 0) {
     return false;
   }
-  if (preap_lat_cmd_valid) {
-    const int esign = preap_lat_sign(preap_lat_cmd_angle - preap_lat_meas_angle, PREAP_ANGLE_HELP_DEADBAND);
+  if (safety.preap_lat_cmd_valid) {
+    const int esign = preap_lat_sign(safety.preap_lat_cmd_angle - safety.preap_lat_meas_angle, PREAP_ANGLE_HELP_DEADBAND);
     if ((esign != 0) && (esign == tsign)) {
       return true;
     }
   }
-  if (preap_lat_flag_fresh() && preap_lat_flag_undertrack) {
-    const int wsign = preap_lat_sign(preap_lat_meas_angle, PREAP_ANGLE_HELP_DEADBAND);
+  if (preap_lat_flag_fresh() && safety.preap_lat_flag_undertrack) {
+    const int wsign = preap_lat_sign(safety.preap_lat_meas_angle, PREAP_ANGLE_HELP_DEADBAND);
     if ((wsign != 0) && (wsign == tsign)) {
       return true;
     }
@@ -226,7 +209,7 @@ static bool preap_lat_yield_instead(int hands_on_level) {
   if (hands_on_level < 2) {
     return false;
   }
-  if (preap_lat_flag_fresh() && preap_lat_flag_roundabout) {
+  if (preap_lat_flag_fresh() && safety.preap_lat_flag_roundabout) {
     return true;
   }
   return preap_lat_torque_helps();
@@ -238,9 +221,9 @@ static void preap_lat_note_flag(uint8_t byte) {
   if (((byte & 0xF0U) != PREAP_LAT_FLAG_MAGIC) || ((byte & 0x08U) != 0U)) {
     return;
   }
-  preap_lat_flag_seen = true;
-  preap_lat_flag_us = microsecond_timer_get();
-  preap_lat_flag_roundabout = (byte & PREAP_LAT_FLAG_ROUNDABOUT) != 0U;
-  preap_lat_flag_undertrack = (byte & PREAP_LAT_FLAG_UNDERTRACK) != 0U;
-  preap_lat_flag_ringcap = (byte & PREAP_LAT_FLAG_RINGCAP) != 0U;
+  safety.preap_lat_flag_seen = true;
+  safety.preap_lat_flag_us = microsecond_timer_get();
+  safety.preap_lat_flag_roundabout = (byte & PREAP_LAT_FLAG_ROUNDABOUT) != 0U;
+  safety.preap_lat_flag_undertrack = (byte & PREAP_LAT_FLAG_UNDERTRACK) != 0U;
+  safety.preap_lat_flag_ringcap = (byte & PREAP_LAT_FLAG_RINGCAP) != 0U;
 }
