@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import random
 import unittest
 import numpy as np
 
@@ -10,7 +9,7 @@ from opendbc.car.vehicle_model import VehicleModel
 from opendbc.can import CANDefine
 from opendbc.safety.tests.libsafety import libsafety_py
 import opendbc.safety.tests.common as common
-from opendbc.safety.tests.common import CANPackerSafety, MAX_SPEED_DELTA, MAX_WRONG_COUNTERS, away_round, round_speed
+from opendbc.safety.tests.common import CANPackerSafety, away_round, round_speed
 
 MSG_DAS_steeringControl = 0x488
 MSG_DAS_Control_HW1 = 0x2b9
@@ -104,6 +103,13 @@ class TestTeslaHW1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest, c
     values = {"DI_cruiseState": 3 if speed <= self.STANDSTILL_THRESHOLD else 2}
     return self.packer.make_can_msg_safety("DI_state", 0, values)
 
+  def test_gas_pressed_bits(self):
+    # NAP legacy: gas is DI_pedalPos != 0 on the raw byte; comma's generic bit test reads the scaled signal
+    # (with its offset) as the magnitude, which doesn't match. Check pressed / not pressed directly.
+    for gas in (0, self.GAS_PRESSED_THRESHOLD + 1, 50, 100):
+      self._rx(self._user_gas_msg(gas))
+      self.assertEqual(gas > self.GAS_PRESSED_THRESHOLD, self.safety.get_gas_pressed_prev(), gas)
+
   def _user_gas_msg(self, gas):
     # HW1 uses DI_torque1 message (0x108) with DI_pedalPos signal
     values = {"DI_pedalPos": gas}
@@ -133,7 +139,7 @@ class TestTeslaHW1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest, c
     # Legacy models don't have checksums for most messages
     # Test basic message reception
     for msg_type in ("angle", "long", "speed"):
-      for i in range(5):
+      for _i in range(5):
         if msg_type == "angle":
           msg = self._angle_cmd_msg(0, True, bus=2)
         elif msg_type == "long":

@@ -77,7 +77,7 @@ def get_preap_params(ret, fingerprint):
   ret.stoppingDecelRate = 1.0
 
   # Pre-AP Model S is physically the same platform as HW1/HW2/HW3 Model S.
-  # Vehicle params (mass=2100, wheelbase=2.960, steerRatio=15.0) come from
+  # Vehicle params (wheelbase=2.960, steerRatio=15.0) come from
   # CarSpecs in values.py — do NOT override them here to avoid double-counting
   # STD_CARGO_KG (the framework adds it automatically).
   # Confirmed by Lukas (xnor-tech): identical to HW3.

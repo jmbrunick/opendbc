@@ -52,11 +52,11 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
 
   // STW_ACTN_RQ (0x45): python stock-CC spoof. Panda does not RX its own TX,
   // so a CANCEL spoof never ran pcm_cruise_check — a real stalk cancel does.
-  // Only apply when already !controls_allowed so an in-session stock-CC
+  // Only apply when already !safety.controls_allowed so an in-session stock-CC
   // cancel spoof (first-pull / brake long-pause) cannot drop lateral.
   if (msg->addr == 0x45U) {
     const int lever = msg->data[0] & 0x3FU;
-    if ((lever == 1) && !controls_allowed) {
+    if ((lever == 1) && !safety.controls_allowed) {
       pcm_cruise_check(false);
     }
   }
@@ -76,7 +76,7 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
     }
     // B edge (hands-on while lateral was yielded): no active steering until
     // the hands release. Type 0 (release) always passes.
-    if (steer_control_enabled && preap_lat_block) {
+    if (steer_control_enabled && safety.preap_lat_block) {
       violation = true;
     }
     active_steer_tx = steer_control_enabled;
@@ -117,9 +117,9 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
   //   Comma Pedal firmware bug.
   //
   //   ENABLE=1: authoritative actuation command. Gated by get_longitudinal_allowed()
-  //   (controls_allowed && !gas_pressed_prev).
+  //   (safety.controls_allowed && !safety.gas_pressed_prev).
   if (msg->addr == 0x551U) {
-    if (preap_pedal_calibration) {
+    if (safety_setup.preap_pedal_calibration) {
       const bool pedal_enable = (msg->data[4] & 0x80U) != 0U;
       const int raw_gas_cmd = (msg->data[0] << 8) | msg->data[1];
       const int raw_gas_cmd2 = (msg->data[2] << 8) | msg->data[3];
@@ -128,14 +128,14 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
       for (int i = 0; i < 5; i++) {
         chksum += msg->data[i];
       }
-      const bool protocol_valid = (GET_BUS(msg) == preap_pedal_bus) &&
+      const bool protocol_valid = ((msg)->bus == safety_setup.preap_pedal_bus) &&
                                   (GET_LEN(msg) == 6U) &&
                                   !msg->fd &&
                                   ((msg->data[4] & 0x70U) == 0U) &&
                                   (chksum == msg->data[5]) &&
                                   (raw_gas_cmd < 65535) && (raw_gas_cmd2 < 65535) &&
-                                  (!preap_pedal_tx_counter_seen ||
-                                   (counter == (uint8_t)((preap_pedal_tx_counter + 1U) & 0x0FU)));
+                                  (!safety.preap_pedal_tx_counter_seen ||
+                                   (counter == (uint8_t)((safety.preap_pedal_tx_counter + 1U) & 0x0FU)));
       if (!protocol_valid) {
         violation = true;
       } else if (pedal_enable) {
@@ -146,16 +146,16 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
         violation = true;
       }
       if (!violation) {
-        preap_pedal_tx_counter_seen = true;
-        preap_pedal_tx_counter = counter;
+        safety.preap_pedal_tx_counter_seen = true;
+        safety.preap_pedal_tx_counter = counter;
       }
-    } else if (!preap_enable_pedal) {
+    } else if (!safety_setup.preap_enable_pedal) {
       violation = true;
     } else {
       bool pedal_enable = (msg->data[4] & 0x80U) != 0U;
       int raw_gas_cmd = (msg->data[0] << 8) | msg->data[1];
       if (pedal_enable) {
-        if (!get_longitudinal_allowed() || preap_di_brake_pressed || preap_brake_message_pressed) {
+        if (!get_longitudinal_allowed() || safety.preap_di_brake_pressed || safety.preap_brake_message_pressed) {
           violation = true;
         }
       } else {
@@ -168,7 +168,7 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
     }
   }
 
-  // DAS_bodyControls (0x3E9): turn-signal actuation. Gate on controls_allowed
+  // DAS_bodyControls (0x3E9): turn-signal actuation. Gate on safety.controls_allowed
   // (matches all other Pre-AP TX) so the indicator can only be driven while
   // openpilot is engaged — on disengage controlsd clears the blinker anyway,
   // and this is the defense-in-depth backstop. Also bound the turn-indicator
@@ -179,7 +179,7 @@ static bool tesla_preap_tx_hook(const CANPacket_t *msg) {
     if (turn_req > 3) {
       violation = true;
     }
-    if (!controls_allowed) {
+    if (!safety.controls_allowed) {
       violation = true;
     }
   }

@@ -6,9 +6,9 @@
 // openpilot asserts host-only 0x561 bit 0x04 while its roundabout template is
 // steering a mapped single-lane ring at <= 21 mph. Panda cannot know it is in
 // a roundabout, so the raised limit needs ALL of:
-//   - controls_allowed (the check only runs with controls allowed anyway)
+//   - safety.controls_allowed (the check only runs with controls allowed anyway)
 //   - a fresh 0x561 (<= PREAP_LAT_FLAG_TIMEOUT_US) with bit 0x04 set
-//   - panda's own measured speed (ESP_B, vehicle_speed.max) <= 21 mph
+//   - panda's own measured speed (ESP_B, safety.vehicle_speed.max) <= 21 mph
 // Otherwise the stock ~3.588 m/s^2 applies. The jerk / rate checks, the
 // 360 deg angle cap, and the yield / B-edge rules are never changed.
 // 4.0 m/s^2 = 20 mph on a 20 m ring centerline (8.94^2 / 20).
@@ -20,8 +20,8 @@
 
 static bool preap_ring_cap_active(void) {
   bool active = false;
-  if (controls_allowed && preap_lat_flag_fresh() && preap_lat_flag_ringcap) {
-    active = (vehicle_speed.max / VEHICLE_SPEED_FACTOR) <= PREAP_RING_CAP_MAX_SPEED_MS;
+  if (safety.controls_allowed && preap_lat_flag_fresh() && safety.preap_lat_flag_ringcap) {
+    active = (safety.vehicle_speed.max / VEHICLE_SPEED_FACTOR) <= PREAP_RING_CAP_MAX_SPEED_MS;
   }
   return active;
 }
