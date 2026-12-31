@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from opendbc.can.parser import CANParser
 from opendbc.car import Bus, structs
-from opendbc.car.tesla.values import DBC, CANBUS, CAR
+from opendbc.car.tesla.values import DBC, CANBUS, CAR, LEGACY_CARS
 from opendbc.car.interfaces import RadarInterfaceBase
 
 # Optional NAP config import (available on device/runtime)
@@ -16,6 +16,10 @@ try:
 except ImportError:
   BoschTableFreezeWatch = None
 
+
+# comma's Continental ARS4-B support (Model 3/Y with tapped radar CAN, and Model S HW3)
+RADAR_START_ADDR = 0x410
+RADAR_MSG_COUNT = 80  # 40 points * 2 messages each
 
 BOSCH_POINT_BASE_ADDRESS = 0x310
 BOSCH_POINT_ADDRESS_STRIDE = 3
@@ -123,14 +127,15 @@ class RadarInterface(RadarInterfaceBase):
     super().__init__(CP)
     self.CP = CP
 
-    self.continental_radar = CP.carFingerprint in (CAR.TESLA_MODEL_S_HW3, )
+    self.continental_radar = CP.carFingerprint in (CAR.TESLA_MODEL_S_HW3, ) or (
+      CP.carFingerprint not in LEGACY_CARS and Bus.radar in DBC[CP.carFingerprint])
     self.bosch_radar = CP.carFingerprint in (CAR.TESLA_MODEL_S_HW1, CAR.TESLA_MODEL_X_HW1, CAR.TESLA_MODEL_S_HW2, CAR.TESLA_MODEL_S_PREAP)
 
     messages = []
     if self.continental_radar:
       messages.append(('RadarStatus', 16))
       self.num_points = 40
-      self.trigger_msg = 1119
+      self.trigger_msg = RADAR_START_ADDR + RADAR_MSG_COUNT - 1  # 1119
       self.radar_point_frq = 16
     elif self.bosch_radar:
       messages.append(('TeslaRadarSguInfo', 8))
@@ -164,18 +169,51 @@ class RadarInterface(RadarInterfaceBase):
     else:
       self.radar_offset = 0.0
     self.ignore_hw_fail = _resolve_ignore_hw_fail()
+    self.adjustment_streak = 0
+    self.alignment_adjustment_required = False
+
+  def _update_alignment_status(self, can_msgs):
+    # TeslaRadarAlertMatrix 0x501, little-endian: bit 4 adjustmentReq, bit 5 adjustmentNotOk.
+    # Latch two consecutive frames for this drive so radard cannot miss the informational alert.
+    # Decode directly: an absent alert matrix must not make the radar CAN parser invalid.
+    if getattr(self, "alignment_adjustment_required", False):
+      return
+    streak = getattr(self, "adjustment_streak", 0)
+    if can_msgs and not isinstance(can_msgs[0], list | tuple):
+      can_msgs = [can_msgs]
+    for _t, frames in can_msgs:
+      for address, dat, src in frames:
+        if address == 0x501 and src == CANBUS.radar and len(dat) > 0:
+          if dat[0] & 0x30:
+            streak += 1
+            if streak >= 2:
+              self.alignment_adjustment_required = True
+              self.adjustment_streak = streak
+              return
+          else:
+            streak = 0
+    self.adjustment_streak = streak
 
   def update(self, can_msgs):
 
     if self.radar_off_can or (self.rcp is None):
-      return super().update(None)
+      # no radar: publish empty radar data at 20Hz to keep radard running (comma's base behavior without a parser)
+      self.frame += 1
+      return structs.RadarData() if self.frame % 5 == 0 else None
 
     values = self.rcp.update(can_msgs)
     self.updated_messages.update(values)
+    if self.bosch_radar:
+      self._update_alignment_status(can_msgs)
 
     if self.trigger_msg not in self.updated_messages:
       return None
 
+    return self._update(self.rcp, self.updated_messages)
+
+  def _update(self, rcp, updated_messages):
+    # comma's RadarInterfaceBase hook; update() above feeds it the accumulated frame
+    self.updated_messages = updated_messages
     ret = structs.RadarData()
 
     if self.rcp is None:
@@ -262,6 +300,8 @@ class RadarInterface(RadarInterfaceBase):
           ret.points = []
         else:
           ret.errors.radarFault = True
+    if self.bosch_radar:
+      ret.alignmentAdjustmentRequired = getattr(self, "alignment_adjustment_required", False)
     self.updated_messages.clear()
     return ret
 

@@ -122,30 +122,22 @@ class TestWorkflowContract(unittest.TestCase):
 
     self.assertIsNone(re.search(r"^\s*(?:if|continue-on-error)\s*:", focused_job, re.MULTILINE))
 
-  def test_model_job_uses_supported_openpilot_setup(self):
+  def test_model_job_uses_opendbc_setup(self):
+    # upstream opendbc runs test_models.py itself now, no openpilot checkout
     model_job = indented_block(self.workflow, "  test_models:")
     model_lines = normalized_lines(model_job)
 
-    self.assertIn("- run: ./tools/op.sh setup", model_lines)
+    self.assertIn("- run: ./setup.sh", model_lines)
+    self.assertNotIn("repository: 'commaai/openpilot'", model_job)
     self.assertNotIn("uses: ./.github/workflows/setup-with-retry", model_lines)
     self.assertNotIn("setup-step.outputs.duration", model_job)
-    self.assertLess(model_job.index("repository: 'commaai/openpilot'"), model_job.index("- run: ./tools/op.sh setup"))
-    self.assertLess(model_job.index("- run: ./tools/op.sh setup"), model_job.index("- run: rm -rf opendbc_repo/"))
 
-  def test_model_job_uses_current_openpilot_layout(self):
+  def test_model_job_uses_opendbc_test_models(self):
     model_job = indented_block(self.workflow, "  test_models:")
     model_lines = normalized_lines(model_job)
-    model_test_command = " ".join((
-      "run: MAX_EXAMPLES=1 pytest --continue-on-collection-errors --durations=0 --durations-min=5 -n logical",
-      "openpilot/selfdrive/car/tests/test_models.py",
-    ))
 
     self.assertIn("CI: 1", model_lines)
-    self.assertIn(
-      "run: scons -j$(nproc) openpilot/common/ openpilot/cereal/ openpilot/selfdrive/pandad/ msgq_repo/ opendbc_repo",
-      model_lines,
-    )
-    self.assertIn(model_test_command, model_lines)
+    self.assertIn("run: source .venv/bin/activate && MAX_EXAMPLES=1 opendbc/car/tests/test_models.py", model_lines)
     for obsolete_variable in ("BASE_IMAGE:", "BUILD:", "RUN:", "PYTEST:"):
       self.assertNotIn(obsolete_variable, model_job)
 

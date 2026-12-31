@@ -3,13 +3,6 @@
 // Radar / GTW emulation for tesla_preap — included from tesla_preap.h.
 
 // Radar emulation state
-static int preap_radar_status = 0;
-static uint32_t preap_last_radar_signal = 0;
-static int preap_radar_epas_type = 0;
-static int preap_radar_position = 0;
-static uint8_t preap_radar_vin[17];
-static uint8_t preap_radar_vin_complete = 0;
-static bool preap_radar_should_send = false;
 
 // Host→panda donor config. 0x560 never goes on the car; tesla_preap_tx_hook
 // consumes it. Layout matches Tinkla 0.6.6 create_radar_VIN_msg.
@@ -44,17 +37,17 @@ static bool preap_f190_payload_allowed(const CANPacket_t *msg) {
 
 static bool preap_f190_tx_ok(const CANPacket_t *msg) {
   // Read-only F190 on the radar bus. Never writes, routines, or security.
-  if (!preap_radar_emulation || controls_allowed) {
+  if (!safety_setup.preap_radar_emulation || safety.controls_allowed) {
     return false;
   }
-  if (GET_BUS(msg) != 1U) {
+  if ((msg)->bus != 1U) {
     return false;
   }
   return preap_f190_payload_allowed(msg);
 }
 
 static uint32_t preap_radar_vin_char(int pos, int shift) {
-  return ((uint32_t)preap_radar_vin[pos]) << (shift * 8);
+  return ((uint32_t)safety.preap_radar_vin[pos]) << (shift * 8);
 }
 
 static bool preap_radar_ready(void) {
@@ -62,16 +55,16 @@ static bool preap_radar_ready(void) {
   // stream was complete and useRadar was set. Talking earlier lets the
   // radar hear this-car VIN/2WD/EPAS0, then a different contract a
   // second later.
-  return (preap_radar_vin_complete == 7U) && preap_radar_should_send;
+  return (safety.preap_radar_vin_complete == 7U) && safety.preap_radar_should_send;
 }
 
 static bool preap_radar_donor_active(void) {
-  if (preap_radar_vin_complete != 7U) {
+  if (safety.preap_radar_vin_complete != 7U) {
     return false;
   }
   // 0.6.6 default was 17 spaces. Treat that as "use this car."
   for (int i = 0; i < 17; i++) {
-    if ((preap_radar_vin[i] != 0U) && (preap_radar_vin[i] != (uint8_t)' ')) {
+    if ((safety.preap_radar_vin[i] != 0U) && (safety.preap_radar_vin[i] != (uint8_t)' ')) {
       return true;
     }
   }
@@ -81,31 +74,31 @@ static bool preap_radar_donor_active(void) {
 static void preap_apply_radar_vin_msg(const CANPacket_t *msg) {
   const int rec = msg->data[0];
   if (rec == 0) {
-    preap_radar_should_send = (msg->data[2] & 0x01U) != 0U;
-    preap_radar_position = (msg->data[2] >> 1) & 0x03;
-    preap_radar_epas_type = (msg->data[2] >> 3) & 0x07;
-    preap_radar_vin[0] = msg->data[5];
-    preap_radar_vin[1] = msg->data[6];
-    preap_radar_vin[2] = msg->data[7];
-    preap_radar_vin_complete |= 1U;
+    safety.preap_radar_should_send = (msg->data[2] & 0x01U) != 0U;
+    safety.preap_radar_position = (msg->data[2] >> 1) & 0x03;
+    safety.preap_radar_epas_type = (msg->data[2] >> 3) & 0x07;
+    safety.preap_radar_vin[0] = msg->data[5];
+    safety.preap_radar_vin[1] = msg->data[6];
+    safety.preap_radar_vin[2] = msg->data[7];
+    safety.preap_radar_vin_complete |= 1U;
   } else if (rec == 1) {
-    preap_radar_vin[3] = msg->data[1];
-    preap_radar_vin[4] = msg->data[2];
-    preap_radar_vin[5] = msg->data[3];
-    preap_radar_vin[6] = msg->data[4];
-    preap_radar_vin[7] = msg->data[5];
-    preap_radar_vin[8] = msg->data[6];
-    preap_radar_vin[9] = msg->data[7];
-    preap_radar_vin_complete |= 2U;
+    safety.preap_radar_vin[3] = msg->data[1];
+    safety.preap_radar_vin[4] = msg->data[2];
+    safety.preap_radar_vin[5] = msg->data[3];
+    safety.preap_radar_vin[6] = msg->data[4];
+    safety.preap_radar_vin[7] = msg->data[5];
+    safety.preap_radar_vin[8] = msg->data[6];
+    safety.preap_radar_vin[9] = msg->data[7];
+    safety.preap_radar_vin_complete |= 2U;
   } else if (rec == 2) {
-    preap_radar_vin[10] = msg->data[1];
-    preap_radar_vin[11] = msg->data[2];
-    preap_radar_vin[12] = msg->data[3];
-    preap_radar_vin[13] = msg->data[4];
-    preap_radar_vin[14] = msg->data[5];
-    preap_radar_vin[15] = msg->data[6];
-    preap_radar_vin[16] = msg->data[7];
-    preap_radar_vin_complete |= 4U;
+    safety.preap_radar_vin[10] = msg->data[1];
+    safety.preap_radar_vin[11] = msg->data[2];
+    safety.preap_radar_vin[12] = msg->data[3];
+    safety.preap_radar_vin[13] = msg->data[4];
+    safety.preap_radar_vin[14] = msg->data[5];
+    safety.preap_radar_vin[15] = msg->data[6];
+    safety.preap_radar_vin[16] = msg->data[7];
+    safety.preap_radar_vin_complete |= 4U;
   }
 }
 
@@ -157,14 +150,14 @@ static bool tesla_preap_source_fresh(bool seen, uint32_t ts, uint32_t now) {
 }
 
 static bool tesla_preap_calibration_window_open(uint32_t now) {
-  return preap_pedal_calibration &&
-         tesla_preap_source_fresh(preap_gear_seen, preap_gear_ts, now) &&
-         tesla_preap_source_fresh(preap_di_brake_seen, preap_di_brake_ts, now) &&
-         tesla_preap_source_fresh(preap_brake_message_seen, preap_brake_message_ts, now) &&
-         tesla_preap_source_fresh(preap_esp_seen, preap_esp_ts, now) &&
-         (preap_gear == 3) &&
-         (preap_di_brake_pressed || preap_brake_message_pressed) &&
-         preap_esp_standstill;
+  return safety_setup.preap_pedal_calibration &&
+         tesla_preap_source_fresh(safety.preap_gear_seen, safety.preap_gear_ts, now) &&
+         tesla_preap_source_fresh(safety.preap_di_brake_seen, safety.preap_di_brake_ts, now) &&
+         tesla_preap_source_fresh(safety.preap_brake_message_seen, safety.preap_brake_message_ts, now) &&
+         tesla_preap_source_fresh(safety.preap_esp_seen, safety.preap_esp_ts, now) &&
+         (safety.preap_gear == 3) &&
+         (safety.preap_di_brake_pressed || safety.preap_brake_message_pressed) &&
+         safety.preap_esp_standstill;
 }
 
 // CRC-8 lookup table (polynomial 0x1D) for steering angle re-addressing
@@ -201,23 +194,17 @@ static int preap_compute_crc8(uint32_t lo, uint32_t hi, int msg_len) {
 // ============================================
 
 static void preap_radar_readdr(const CANPacket_t *src, uint16_t new_addr) {
-#if defined(STM32H7) || defined(STM32F4)
-  CANPacket_t pkt;
+  CANPacket_t pkt = {0};
   pkt.returned = 0U;
   pkt.rejected = 0U;
   pkt.extended = src->extended;
   pkt.bus = 1;
   pkt.addr = new_addr;
   pkt.data_len_code = src->data_len_code;
-  for (int i = 0; i < GET_LEN(src); i++) {
+  for (uint32_t i = 0U; i < GET_LEN(src); i++) {
     pkt.data[i] = src->data[i];
   }
-  can_set_checksum(&pkt);
-  can_send(&pkt, 1, true);
-#else
-  (void)src;
-  (void)new_addr;
-#endif
+  nap_safety_can_send(&pkt, 1U);
 }
 
 static void preap_transform_radar_car_config(const CANPacket_t *src, CANPacket_t *dst) {
@@ -226,7 +213,7 @@ static void preap_transform_radar_car_config(const CANPacket_t *src, CANPacket_t
   uint32_t lo = PREAP_GET_BYTES_04(src);
   uint32_t hi = PREAP_GET_BYTES_48(src);
   lo = (lo & 0xFFFFF33F) | 0x100 | 0x440;  // country=US, radar_type=Bosch
-  hi = (hi & 0xCFFF0F0F) | 0x10000000 | (preap_radar_position << 4) | (preap_radar_epas_type << 12);
+  hi = (hi & 0xCFFF0F0F) | 0x10000000 | (safety.preap_radar_position << 4) | (safety.preap_radar_epas_type << 12);
   // Bosch xWD checks 0x2A9 against the VIN on 0x2B9, not chassis 0x398.
   // Tesla char 8 '2'/'4' is dual motor. This car VIN 5YJSA1E25FF106153 is
   // '2'; GTW still declares 2WD. Honest 2WD then latches xwdValidity and
@@ -234,7 +221,7 @@ static void preap_transform_radar_car_config(const CANPacket_t *src, CANPacket_t
   // Routes 8/9 with the OR kept a live table. Empty donor leaves 0x398 xWD
   // (old A, char 8 '1', 2WD, rock-solid).
   if (preap_radar_donor_active()) {
-    const uint8_t drive = preap_radar_vin[7];
+    const uint8_t drive = safety.preap_radar_vin[7];
     if ((drive == (uint8_t)'2') || (drive == (uint8_t)'4')) {
       lo |= 0x08U;
     }
@@ -266,10 +253,12 @@ static void preap_transform_radar_vin_feed(const CANPacket_t *src, CANPacket_t *
 }
 
 #if defined(ALLOW_DEBUG) && !defined(STM32H7) && !defined(STM32F4)
-static bool preap_radar_car_config_captured = false;
-static CANPacket_t preap_radar_car_config_capture;
-static bool preap_radar_vin_feed_captured = false;
-static CANPacket_t preap_radar_vin_feed_capture;
+// host-test captures live in SafetyState (safety.preap_dbg_*): only the dual safety copies may be writable
+static void preap_dbg_capture(const CANPacket_t *pkt, uint8_t data[8]) {
+  for (int i = 0; i < 8; i++) {
+    data[i] = pkt->data[i];
+  }
+}
 #endif
 
 // ============================================
@@ -277,10 +266,10 @@ static CANPacket_t preap_radar_vin_feed_capture;
 // ============================================
 
 static void tesla_preap_gtw_emulation(const CANPacket_t *to_fwd) {
-  int bus_num = GET_BUS(to_fwd);
-  int addr = GET_ADDR(to_fwd);
+  int bus_num = (to_fwd)->bus;
+  int addr = (to_fwd)->addr;
 
-  if (bus_num == 0 && preap_radar_emulation && preap_radar_ready()) {
+  if (bus_num == 0 && safety_setup.preap_radar_emulation && preap_radar_ready()) {
     // Group A: Simple re-addresses
     switch (addr) {
       case 0x45:   preap_radar_readdr(to_fwd, 0x219); break;  // STW_ACTN_RQ
@@ -296,13 +285,10 @@ static void tesla_preap_gtw_emulation(const CANPacket_t *to_fwd) {
       CANPacket_t vin_pkt;
       preap_transform_radar_vin_feed(to_fwd, &vin_pkt);
 #if defined(ALLOW_DEBUG) && !defined(STM32H7) && !defined(STM32F4)
-      preap_radar_vin_feed_capture = vin_pkt;
-      preap_radar_vin_feed_captured = true;
+      preap_dbg_capture(&vin_pkt, safety.preap_dbg_vin_feed_data);
+      safety.preap_dbg_vin_feed_captured = true;
 #endif
-#if defined(STM32H7) || defined(STM32F4)
-      can_set_checksum(&vin_pkt);
-      can_send(&vin_pkt, 1, true);
-#endif
+      nap_safety_can_send(&vin_pkt, 1U);
     }
 
     // Group B: GTW_carConfig (0x398) → 0x2A9 with bitfield patching
@@ -310,13 +296,13 @@ static void tesla_preap_gtw_emulation(const CANPacket_t *to_fwd) {
       CANPacket_t pkt;
       preap_transform_radar_car_config(to_fwd, &pkt);
 #if defined(ALLOW_DEBUG) && !defined(STM32H7) && !defined(STM32F4)
-      preap_radar_car_config_capture = pkt;
-      preap_radar_car_config_captured = true;
+      preap_dbg_capture(&pkt, safety.preap_dbg_car_config_data);
+      safety.preap_dbg_car_config_addr = pkt.addr;
+      safety.preap_dbg_car_config_bus = pkt.bus;
+      safety.preap_dbg_car_config_dlc = pkt.data_len_code;
+      safety.preap_dbg_car_config_captured = true;
 #endif
-#if defined(STM32H7) || defined(STM32F4)
-      can_set_checksum(&pkt);
-      can_send(&pkt, 1, true);
-#endif
+      nap_safety_can_send(&pkt, 1U);
     }
 
     // Group B: STW_ANGLHP_STAT (0x0E) → 0x199 with SNA replacement
@@ -333,10 +319,7 @@ static void tesla_preap_gtw_emulation(const CANPacket_t *to_fwd) {
       }
       PREAP_WORD_TO_BYTES(&pkt.data[0], lo);
       PREAP_WORD_TO_BYTES(&pkt.data[4], hi);
-#if defined(STM32H7) || defined(STM32F4)
-      can_set_checksum(&pkt);
-      can_send(&pkt, 1, true);
-#endif
+      nap_safety_can_send(&pkt, 1U);
     }
 
     // Group C: ESP_115h (0x115) → 0x129 + synthetic DI_espControl (0x1A9)
@@ -350,10 +333,7 @@ static void tesla_preap_gtw_emulation(const CANPacket_t *to_fwd) {
                          .bus = 1, .addr = 0x1A9, .data_len_code = 5};
       PREAP_WORD_TO_BYTES(&pkt.data[0], syn_lo);
       PREAP_WORD_TO_BYTES(&pkt.data[4], (uint32_t)cksm);
-#if defined(STM32H7) || defined(STM32F4)
-      can_set_checksum(&pkt);
-      can_send(&pkt, 1, true);
-#endif
+      nap_safety_can_send(&pkt, 1U);
     }
 
     // Group C: DI_torque2 (0x118) → 0x119 + synthetic ESP_wheelSpeeds (0x169)
@@ -380,59 +360,56 @@ static void tesla_preap_gtw_emulation(const CANPacket_t *to_fwd) {
                          .bus = 1, .addr = 0x169, .data_len_code = 8};
       PREAP_WORD_TO_BYTES(&pkt.data[0], ws_lo);
       PREAP_WORD_TO_BYTES(&pkt.data[4], ws_hi);
-#if defined(STM32H7) || defined(STM32F4)
-      can_set_checksum(&pkt);
-      can_send(&pkt, 1, true);
-#endif
+      nap_safety_can_send(&pkt, 1U);
     }
   }
 
   // Radar status tracking (CAN1 → informational only)
-  if (bus_num == 1 && preap_radar_emulation) {
-    if (addr == 0x631 && preap_radar_status == 0) {
-      preap_radar_status = 1;
-      preap_last_radar_signal = microsecond_timer_get();
+  if (bus_num == 1 && safety_setup.preap_radar_emulation) {
+    if (addr == 0x631 && safety.preap_radar_status == 0) {
+      safety.preap_radar_status = 1;
+      safety.preap_last_radar_signal = microsecond_timer_get();
     }
-    if (addr == 0x300 && preap_radar_status == 1) {
-      preap_radar_status = 2;
-      preap_last_radar_signal = microsecond_timer_get();
+    if (addr == 0x300 && safety.preap_radar_status == 1) {
+      safety.preap_radar_status = 2;
+      safety.preap_last_radar_signal = microsecond_timer_get();
     }
   }
 }
 
 #if defined(ALLOW_DEBUG) && !defined(STM32H7) && !defined(STM32F4)
 bool tesla_preap_radar_car_config_captured(void) {
-  return preap_radar_car_config_captured;
+  return safety.preap_dbg_car_config_captured;
 }
 
 uint32_t tesla_preap_radar_car_config_addr(void) {
-  return preap_radar_car_config_capture.addr;
+  return safety.preap_dbg_car_config_addr;
 }
 
 uint8_t tesla_preap_radar_car_config_bus(void) {
-  return preap_radar_car_config_capture.bus;
+  return safety.preap_dbg_car_config_bus;
 }
 
 uint8_t tesla_preap_radar_car_config_dlc(void) {
-  return preap_radar_car_config_capture.data_len_code;
+  return safety.preap_dbg_car_config_dlc;
 }
 
 uint8_t tesla_preap_radar_car_config_data(int index) {
   if ((index < 0) || (index >= 8)) {
     return 0U;
   }
-  return preap_radar_car_config_capture.data[index];
+  return safety.preap_dbg_car_config_data[index];
 }
 
 bool tesla_preap_radar_vin_feed_captured(void) {
-  return preap_radar_vin_feed_captured;
+  return safety.preap_dbg_vin_feed_captured;
 }
 
 uint8_t tesla_preap_radar_vin_feed_data(int index) {
   if ((index < 0) || (index >= 8)) {
     return 0U;
   }
-  return preap_radar_vin_feed_capture.data[index];
+  return safety.preap_dbg_vin_feed_data[index];
 }
 
 bool tesla_preap_radar_donor_active_debug(void) {

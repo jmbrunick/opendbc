@@ -16,7 +16,7 @@ import numpy as np
 
 from opendbc.car import rate_limit
 from opendbc.car.common.conversions import Conversions as CV
-from opendbc.car.lateral import AngleSteeringLimits, get_max_angle_delta_vm, get_max_angle_vm
+from opendbc.car.lateral import AngleSteeringLimitsVM, get_max_angle_delta_vm, get_max_angle_vm
 from opendbc.car.tesla.values import CarControllerParams
 
 RING_CAP_LAT_ACCEL = 4.0                    # m/s^2 (stock 3.588)
@@ -25,8 +25,8 @@ RING_CAP_MAX_SPEED = 21.0 * CV.MPH_TO_MS    # m/s, same bound as panda
 
 class RingCapControllerParams(CarControllerParams):
   _s = CarControllerParams.ANGLE_LIMITS
-  ANGLE_LIMITS: AngleSteeringLimits = AngleSteeringLimits(
-    _s.STEER_ANGLE_MAX, _s.ANGLE_RATE_LIMIT_UP, _s.ANGLE_RATE_LIMIT_DOWN,
+  ANGLE_LIMITS: AngleSteeringLimitsVM = AngleSteeringLimitsVM(
+    _s.STEER_ANGLE_MAX,
     MAX_LATERAL_ACCEL=RING_CAP_LAT_ACCEL,
     MAX_LATERAL_JERK=_s.MAX_LATERAL_JERK,
     MAX_ANGLE_RATE=_s.MAX_ANGLE_RATE,
