@@ -302,3 +302,35 @@ class TestBoschHealth:
     result = _run_cycle(radar)
 
     assert result.errors.radarFault is True
+
+
+@pytest.mark.parametrize("bit", [4, 5])
+def test_alignment_adjustment_is_informational_and_latched(bit):
+  radar = _make_bosch_interface()
+  alert = bytes([1 << bit, 0, 0, 0, 0, 0, 0, 0])
+
+  def send(frames):
+    radar.rcp.updated_addresses = {BOSCH_TRIGGER_ADDRESS}
+    return radar.update([(0, frames)])
+
+  # Other buses, transmitted echoes, empty frames and adjustmentNotDone alone do not trigger.
+  result = send([
+    (0x501, alert, 0), (0x501, alert, 0),
+    (0x501, alert, 129), (0x501, alert, 129),
+    (0x501, b"", 1),
+    (0x501, bytes([1 << 3]), 1), (0x501, bytes([1 << 3]), 1),
+  ])
+  assert not result.alignmentAdjustmentRequired
+
+  # A clear frame interrupts the confirmation; repeated publishes are not new frames.
+  result = send([(0x501, alert, 1), (0x501, bytes(8), 1), (0x501, alert, 1)])
+  assert not result.alignmentAdjustmentRequired
+  assert not send([]).alignmentAdjustmentRequired
+
+  # Second consecutive frame can arrive between published radar cycles.
+  radar.rcp.updated_addresses = set()
+  assert radar.update([(0, [(0x501, alert, 1)])]) is None
+  for frames in ([], [(0x501, bytes(8), 1)]):
+    result = send(frames)
+    assert result.alignmentAdjustmentRequired
+    assert not any(result.errors.to_dict().values())

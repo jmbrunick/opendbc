@@ -169,6 +169,30 @@ class RadarInterface(RadarInterfaceBase):
     else:
       self.radar_offset = 0.0
     self.ignore_hw_fail = _resolve_ignore_hw_fail()
+    self.adjustment_streak = 0
+    self.alignment_adjustment_required = False
+
+  def _update_alignment_status(self, can_msgs):
+    # TeslaRadarAlertMatrix 0x501, little-endian: bit 4 adjustmentReq, bit 5 adjustmentNotOk.
+    # Latch two consecutive frames for this drive so radard cannot miss the informational alert.
+    # Decode directly: an absent alert matrix must not make the radar CAN parser invalid.
+    if getattr(self, "alignment_adjustment_required", False):
+      return
+    streak = getattr(self, "adjustment_streak", 0)
+    if can_msgs and not isinstance(can_msgs[0], list | tuple):
+      can_msgs = [can_msgs]
+    for _t, frames in can_msgs:
+      for address, dat, src in frames:
+        if address == 0x501 and src == CANBUS.radar and len(dat) > 0:
+          if dat[0] & 0x30:
+            streak += 1
+            if streak >= 2:
+              self.alignment_adjustment_required = True
+              self.adjustment_streak = streak
+              return
+          else:
+            streak = 0
+    self.adjustment_streak = streak
 
   def update(self, can_msgs):
 
@@ -179,6 +203,8 @@ class RadarInterface(RadarInterfaceBase):
 
     values = self.rcp.update(can_msgs)
     self.updated_messages.update(values)
+    if self.bosch_radar:
+      self._update_alignment_status(can_msgs)
 
     if self.trigger_msg not in self.updated_messages:
       return None
@@ -274,6 +300,8 @@ class RadarInterface(RadarInterfaceBase):
           ret.points = []
         else:
           ret.errors.radarFault = True
+    if self.bosch_radar:
+      ret.alignmentAdjustmentRequired = getattr(self, "alignment_adjustment_required", False)
     self.updated_messages.clear()
     return ret
 
