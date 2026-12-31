@@ -326,6 +326,8 @@ struct CarState {
 struct RadarData @0x888ad6581cf0aacb {
   errors @3 :Error;
   points @1 :List(RadarPoint);
+  # NAP: informational only (Bosch adjustmentReq / adjustmentNotOk). Not a radar error; never disengages.
+  alignmentAdjustmentRequired @4 :Bool;
 
   struct Error {
     canError @0 :Bool;
